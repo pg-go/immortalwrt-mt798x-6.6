@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # 拉取 configs/nx30pro-nmbm.config 里 =y、但 feeds / 内核树里没有的包：
 #   EasyTier：easytier-noweb + luci-app-easytier
-#   Homi：mihomo + homi + luci-app-homi（用户自有项目）
+#   Nikki：mihomo-meta + nikki + luci-app-nikki
 #   Aurora：luci-theme-aurora + luci-app-aurora-config（用户常用主题）
 #   NetPath：luci-app-netpath（用户自有项目，LuCI 仪表盘）
 # 注意：NetPath 用 main 分支（1.0.15），不要用 v1.0.16 tag——那个 tag
@@ -18,7 +18,7 @@ set -euo pipefail
 # 注意：connector push 会丢可执行位，workflow 里必须用 `bash scripts/customize.sh`
 # 调用，不能直接 `./scripts/customize.sh`。
 
-echo "=== [NX30Pro] Preparing custom packages (EasyTier / Homi / Aurora / NetPath) ==="
+echo "=== [NX30Pro] Preparing custom packages (EasyTier / Nikki / Aurora / NetPath) ==="
 
 PKG_DIR="package/custom"
 mkdir -p "$PKG_DIR"
@@ -60,24 +60,25 @@ for p in easytier-noweb luci-app-easytier; do
 done
 rm -rf "$ET_TMP"
 
-# --- Homi：mihomo 内核 + homi 服务 + luci-app-homi 界面 ---
-# 源：pg-go/luci-app-homi（用户自有项目）。包在三个子目录，拷出子目录。
-# 注意 mihomo 是 Go 源码编译，会给固件构建增加约 10 分钟。
-HOMI_TMP="$(mktemp -d)/homi"
-if ! clone https://github.com/pg-go/luci-app-homi "$HOMI_TMP" main; then
-  echo "::error::pg-go/luci-app-homi 拉取失败，mihomo / homi / luci-app-homi 会被 defconfig 剔除"
+# --- Nikki：mihomo-meta 内核 + nikki 服务 + luci-app-nikki 界面 ---
+# 源：nikkinikki-org/OpenWrt-nikki（main）。包在三个子目录，拷出子目录。
+# 只用 mihomo-meta，不用 mihomo-alpha——两者互相 CONFLICTS，只能选其一。
+# 注意 mihomo-meta 是 Go 源码编译，会给固件构建增加约 10 分钟。
+NIKKI_TMP="$(mktemp -d)/nikki"
+if ! clone https://github.com/nikkinikki-org/OpenWrt-nikki "$NIKKI_TMP" main; then
+  echo "::error::nikkinikki-org/OpenWrt-nikki 拉取失败，mihomo-meta / nikki / luci-app-nikki 会被 defconfig 剔除"
   exit 1
 fi
-for p in mihomo homi luci-app-homi; do
-  if [ ! -f "$HOMI_TMP/$p/Makefile" ]; then
-    echo "::error::$HOMI_TMP/$p/Makefile 不存在（上游改结构了？）"
+for p in mihomo-meta nikki luci-app-nikki; do
+  if [ ! -f "$NIKKI_TMP/$p/Makefile" ]; then
+    echo "::error::$NIKKI_TMP/$p/Makefile 不存在（上游改结构了？）"
     exit 1
   fi
   rm -rf "$PKG_DIR/$p"
-  cp -a "$HOMI_TMP/$p" "$PKG_DIR/"
+  cp -a "$NIKKI_TMP/$p" "$PKG_DIR/"
   echo "✅ 已拷贝: $p"
 done
-rm -rf "$HOMI_TMP"
+rm -rf "$NIKKI_TMP"
 
 # --- Aurora 主题 + 设置页 ---
 # 源：eamonxg/luci-theme-aurora 与 eamonxg/luci-app-aurora-config（设置页，
@@ -155,7 +156,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   echo "=========================================="
   # 必装插件（configs/nx30pro-nmbm.config 里是 =y 的那几个）必须进索引，
   # 否则 defconfig 会静默剔除。任一项没进索引，直接报错退出。
-  REQUIRED="easytier-noweb luci-app-easytier mihomo homi luci-app-homi luci-theme-aurora luci-app-aurora-config luci-app-netpath"
+  REQUIRED="easytier-noweb luci-app-easytier mihomo-meta nikki luci-app-nikki luci-theme-aurora luci-app-aurora-config luci-app-netpath"
   HARD_MISS=""
   for r in $REQUIRED; do
     grep -qx "Package: $r" tmp/.packageinfo 2>/dev/null || HARD_MISS="$HARD_MISS $r"
