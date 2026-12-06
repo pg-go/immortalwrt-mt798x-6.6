@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # 拉取 configs/nx30pro-nmbm.config 里 =y、但 feeds / 内核树里没有的包：
 #   EasyTier：easytier-noweb + luci-app-easytier
-#   Nikki：mihomo-meta + nikki + luci-app-nikki
+#   Nikki：mihomo-alpha + nikki + luci-app-nikki
 #   Aurora：luci-theme-aurora + luci-app-aurora-config（用户常用主题）
 #   NetPath：luci-app-netpath（用户自有项目，LuCI 仪表盘）
 # 注意：NetPath 用 main 分支（1.0.15），不要用 v1.0.16 tag——那个 tag
@@ -60,16 +60,16 @@ for p in easytier-noweb luci-app-easytier; do
 done
 rm -rf "$ET_TMP"
 
-# --- Nikki：mihomo-meta 内核 + nikki 服务 + luci-app-nikki 界面 ---
+# --- Nikki：mihomo-alpha 内核 + nikki 服务 + luci-app-nikki 界面 ---
 # 源：nikkinikki-org/OpenWrt-nikki（main）。包在三个子目录，拷出子目录。
-# 只用 mihomo-meta，不用 mihomo-alpha——两者互相 CONFLICTS，只能选其一。
-# 注意 mihomo-meta 是 Go 源码编译，会给固件构建增加约 10 分钟。
+# 只用 mihomo-alpha，不用 mihomo-meta——两者互相 CONFLICTS，只能选其一。
+# 注意 mihomo-alpha 是 Go 源码编译，会给固件构建增加约 10 分钟。
 NIKKI_TMP="$(mktemp -d)/nikki"
 if ! clone https://github.com/nikkinikki-org/OpenWrt-nikki "$NIKKI_TMP" main; then
-  echo "::error::nikkinikki-org/OpenWrt-nikki 拉取失败，mihomo-meta / nikki / luci-app-nikki 会被 defconfig 剔除"
+  echo "::error::nikkinikki-org/OpenWrt-nikki 拉取失败，mihomo-alpha / nikki / luci-app-nikki 会被 defconfig 剔除"
   exit 1
 fi
-for p in mihomo-meta nikki luci-app-nikki; do
+for p in mihomo-alpha nikki luci-app-nikki; do
   if [ ! -f "$NIKKI_TMP/$p/Makefile" ]; then
     echo "::error::$NIKKI_TMP/$p/Makefile 不存在（上游改结构了？）"
     exit 1
@@ -156,7 +156,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   echo "=========================================="
   # 必装插件（configs/nx30pro-nmbm.config 里是 =y 的那几个）必须进索引，
   # 否则 defconfig 会静默剔除。任一项没进索引，直接报错退出。
-  REQUIRED="easytier-noweb luci-app-easytier mihomo-meta nikki luci-app-nikki luci-theme-aurora luci-app-aurora-config luci-app-netpath"
+  REQUIRED="easytier-noweb luci-app-easytier mihomo-alpha nikki luci-app-nikki luci-theme-aurora luci-app-aurora-config luci-app-netpath"
   HARD_MISS=""
   for r in $REQUIRED; do
     grep -qx "Package: $r" tmp/.packageinfo 2>/dev/null || HARD_MISS="$HARD_MISS $r"
