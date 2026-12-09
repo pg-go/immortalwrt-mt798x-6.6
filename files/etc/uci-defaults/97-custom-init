@@ -1,10 +1,10 @@
 #!/bin/sh
 # 97-custom-init — 首次开机初始化（uci-defaults，成功执行后自动删除，仅运行一次）
 #
-# 内容：[1] 2.4G/5G WiFi（SSID + WPA2 密钥，Pig 定制）→
-#       [2] 禁用数据包引导（packet steering，Pig 定制）→
-#       [3] LAN IP 改为 172.16.9.1/24（Pig 定制）→
-#       [4] 主机名改为 Pig、DHCP 租约改为 6 小时（Pig 定制）
+# 内容：[1] 2.4G/5G WiFi（SSID + WPA2 密钥，915 定制）→
+#       [2] 禁用数据包引导（packet steering，915 定制）→
+#       [3] LAN IP 改为 172.16.9.1/24（915 定制）→
+#       [4] 主机名改为 915、DHCP 租约改为 6 小时（915 定制）
 #
 # ⚠ 含 WiFi 密钥：本仓库是公开 fork，密钥会明文躺在仓库里，请自行评估。
 #    如介意可把下面的 WIFI_KEY 改成占位符，刷机后进 LuCI 再改。
@@ -14,13 +14,13 @@
 #      5G 国家码与 HE160 不用这里设：驱动探测（detect_mtwifi）默认就
 #      是 country=CN、htmode=HE160、信道 36。
 
-# ---------------- 可调参数（与 Pig 定制一致） ----------------
-WIFI_24_SSID='Pig'
-WIFI_5_SSID='Pig_5G'
-WIFI_KEY='k13760405087'
+# ---------------- 可调参数（与 915 定制一致） ----------------
+WIFI_24_SSID='915'
+WIFI_5_SSID='915_5G'
+WIFI_KEY='11112222'
 WIFI_24_CHANNEL='1'
 WIFI_5_CHANNEL='36'
-LAN_IP='172.16.9.1'
+LAN_IP='172.16.8.1'
 LAN_NETMASK='255.255.255.0'
 # ------------------------------------------
 
@@ -91,10 +91,10 @@ uci set network.lan.ipaddr="$LAN_IP"
 uci set network.lan.netmask="$LAN_NETMASK"
 uci commit network
 
-echo "=== [4/4] 正在将主机名改为 Pig、DHCP 租约改为 6 小时 ==="
-uci set system.@system[0].hostname='Pig'
+echo "=== [4/4] 正在将主机名改为 915、DHCP 租约改为 6 小时 ==="
+uci set system.@system[0].hostname='915'
 uci commit system
-log "主机名已设为 Pig"
+log "主机名已设为 915"
 uci set dhcp.lan.leasetime='6h'
 uci commit dhcp
 log "DHCP 租约时间已改为 6 小时（dhcp.lan.leasetime=6h）"
