@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # 拉取 configs/nx30pro-nmbm.config 里 =y、但 feeds / 内核树里没有的包：
 #   EasyTier：easytier-noweb + luci-app-easytier
-#   Momo：sing-box（feeds 自带）+ momo + luci-app-momo
+#   Momo：sing-box（custom 1.14.8，见下面的 Go/sing-box 块）+ momo + luci-app-momo
 #   Aurora：luci-theme-aurora + luci-app-aurora-config（用户常用主题）
 #   NetPath：luci-app-netpath（用户自有项目，LuCI 仪表盘）
 # 注意：NetPath 用 main 分支（1.0.15），不要用 v1.0.16 tag——那个 tag
@@ -40,6 +40,78 @@ clone() {  # clone <url> <dir> [branch]
   return 1
 }
 
+# --- Go 工具链：升到 1.27（master 版 lang/golang），供 sing-box 1.14.8 用 ---
+# 背景：pg66 这棵树（ImmortalWrt 24.10）的 feed 里 Go 只有 1.23.12，
+# sing-box 1.14.8 的 go.mod 要求 Go 1.26，直接钉 sing-box 版本会编不过。
+# 24.10 的 golang Makefile 引导链只到 Go 1.20（1.4→1.17→1.20），
+# 只能编到 Go 1.23，单改版本号没用；所以整套换成 master 的 lang/golang
+# （Go 1.27.4，自带 golang-bootstrap 1.24.13 引导链）。
+# 做法：sparse 克隆 immortalwrt/packages master（钉提交 0331ea84，
+# 2026-12-07），只取 lang/golang，整个替换 feeds/packages/lang/golang；
+# 再给新增的两个包（golang1.27、golang-bootstrap）补 feeds install 风格的
+# 软链（package/feeds/packages/<包名> -> ../../../feeds/packages/lang/golang/<包名>），
+# 尾部 prepare-tmpinfo 会重建索引。原有的 golang 软链指向的新 dummy 包
+# （PKG_VERSION=1.27，HOST_BUILD_DEPENDS=golang1.27/host）不用动。
+# 注意：以后 master 的 Go 再升级，须改这里的提交号才能跟进。
+GO_PIN_SHA="0331ea84299560224a3e171eb01822cdbd481d98"
+GO_TMP="$(mktemp -d)/gopkgs"
+GO_FEED_DIR="feeds/packages/lang/golang"
+echo "--- sparse clone immortalwrt/packages@$GO_PIN_SHA (lang/golang only) ---"
+git clone --depth 1 --filter=blob:none --no-checkout https://github.com/immortalwrt/packages.git "$GO_TMP" 2>&1 | tail -2
+( cd "$GO_TMP" && git sparse-checkout set lang/golang && git fetch --depth 1 origin "$GO_PIN_SHA" 2>&1 | tail -2 && git checkout FETCH_HEAD 2>&1 | tail -2 )
+[ -f "$GO_TMP/lang/golang/golang1.27/Makefile" ] || { echo "::error::sparse 克隆里没有 lang/golang/golang1.27/Makefile（上游改结构了？）"; exit 1; }
+grep -qxF "GO_VERSION_MAJOR_MINOR:=1.27" "$GO_TMP/lang/golang/golang1.27/Makefile" || { echo "::error::取到的 Go 不是 1.27"; exit 1; }
+grep -qxF "GO_DEFAULT_VERSION:=1.27" "$GO_TMP/lang/golang/golang-values.mk" || { echo "::error::GO_DEFAULT_VERSION 不是 1.27"; exit 1; }
+[ -f "$GO_TMP/lang/golang/golang-bootstrap/Makefile" ] || { echo "::error::sparse 克隆里没有 lang/golang/golang-bootstrap/Makefile"; exit 1; }
+[ -d "$GO_FEED_DIR" ] || { echo "::error::feed 里找不到 lang/golang（$GO_FEED_DIR 不存在）"; exit 1; }
+rm -rf "$GO_FEED_DIR"
+cp -a "$GO_TMP/lang/golang" "$GO_FEED_DIR"
+rm -rf "$GO_TMP"
+echo "✅ Go 工具链已换成 master 版（1.27.4）"
+for p in golang1.27 golang-bootstrap; do
+  link="package/feeds/packages/$p"
+  [ -L "$link" ] && rm -f "$link"
+  ln -sf "../../../feeds/packages/lang/golang/$p" "$link"
+  [ -L "$link" ] || { echo "::error::软链没建上: $link"; exit 1; }
+  echo "✅ 已建软链: $link"
+done
+[ -L "package/feeds/packages/golang" ] || { echo "::error::package/feeds/packages/golang 软链缺失（feeds install 没装好？）"; exit 1; }
+
+# --- sing-box：升到 1.14.8（feed 只有 1.12.25）---
+# 做法：直接改 feed 里的 Makefile（feeds/packages/net/sing-box/Makefile），
+# 只改版本号+源码哈希+1.14 所需的 linkname 项，不拷包、不删软链。
+# 2026-12-07 教训（Moto-Pig-1）：拷到 package/custom/sing-box 会断掉相对引用
+#   include ../../lang/golang/golang-package.mk（feed 里指向
+#   feeds/packages/lang/golang/，custom 里变成不存在的 package/lang/golang/），
+#   致 GO_ARCH_DEPENDS 为空，生成的 Kconfig 出现空的 depends on，
+#   make defconfig 在 tmp/.config-package.in 报 syntax error，构建失败。
+# 所以 feed 包一律原地改版，别往 package/custom 里拷。
+# 1.14.8 是 SagerNet 2026-12-06 发布的正式版；哈希是事先算好的
+# codeload v1.14.8 tarball 的 sha256（本地下载验过）；go.mod 要 Go 1.26，
+# 上面 Go 已升到 1.27，够。
+# 另：1.14 的源码用了 //go:linkname，Go 1.23+ 默认会拦，须加
+# GO_PKG_LDFLAGS:=-checklinkname=0 与 badlinkname、tfogo_checklinkname0
+# 两个 tag（照抄上游 1.14.0 Makefile 的做法）；feed 的 1.12.25 Makefile
+# 里没有这两项，只改版本号会编不过。feed 的 sing-box 没有 patches 目录，
+# 不用验补丁。
+SB_MAKEFILE="feeds/packages/net/sing-box/Makefile"
+if [ ! -f "$SB_MAKEFILE" ]; then
+  echo "::error::feed 里找不到 sing-box（$SB_MAKEFILE 不存在）"
+  exit 1
+fi
+sed -i -e 's/^PKG_VERSION:=.*/PKG_VERSION:=1.14.8/' \
+       -e 's/^PKG_HASH:=.*/PKG_HASH:=253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2/' \
+       -e 's/^  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard$/  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0/' \
+       "$SB_MAKEFILE"
+grep -qxF "PKG_VERSION:=1.14.8" "$SB_MAKEFILE" || { echo "::error::sing-box 版本号没改上"; exit 1; }
+grep -qxF "PKG_HASH:=253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
+grep -qxF "  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（linkname tag 缺失）"; exit 1; }
+if ! grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE"; then
+  printf '%s\n' "GO_PKG_LDFLAGS:=-checklinkname=0" >> "$SB_MAKEFILE"
+fi
+grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_LDFLAGS 没加上"; exit 1; }
+echo "✅ sing-box 已升到 1.14.8（feed 版原地改版）"
+
 # --- EasyTier：easytier-noweb（预编译二进制）+ luci-app-easytier ---
 # 源：EasyTier/luci-app-easytier（monorepo，拷出子目录；整仓丢进 package/custom
 # 会让包名对不上）。本体不用 Rust 源码编译，Makefile 下载预编译二进制
@@ -60,8 +132,8 @@ for p in easytier-noweb luci-app-easytier; do
 done
 rm -rf "$ET_TMP"
 
-# --- Momo：sing-box 内核（feeds 自带，immortalwrt/packages openwrt-24.10
-# 分支，构建时版本以 feed 为准，现为 1.12.25）+ momo 服务 + luci-app-momo 界面 ---
+# --- Momo：sing-box 内核（custom 1.14.8，见上面的 Go/sing-box 块）
+# + momo 服务 + luci-app-momo 界面 ---
 # 源：nikkinikki-org/OpenWrt-momo（main）。包在两个子目录，拷出子目录。
 # momo 默认不启用（/etc/config/momo 里 enabled 0），装好后在 LuCI 里开。
 MOMO_TMP="$(mktemp -d)/momo"
@@ -156,7 +228,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   echo "=========================================="
   # 必装插件（configs/nx30pro-nmbm.config 里是 =y 的那几个）必须进索引，
   # 否则 defconfig 会静默剔除。任一项没进索引，直接报错退出。
-  REQUIRED="easytier-noweb luci-app-easytier sing-box momo luci-app-momo luci-theme-aurora luci-app-aurora-config luci-app-netpath"
+  REQUIRED="easytier-noweb luci-app-easytier sing-box golang1.27 momo luci-app-momo luci-theme-aurora luci-app-aurora-config luci-app-netpath"
   HARD_MISS=""
   for r in $REQUIRED; do
     grep -qx "Package: $r" tmp/.packageinfo 2>/dev/null || HARD_MISS="$HARD_MISS $r"
