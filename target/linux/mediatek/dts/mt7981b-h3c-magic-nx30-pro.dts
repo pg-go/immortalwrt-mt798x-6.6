@@ -142,7 +142,7 @@
 
 			ubi: partition@580000 {
 				label = "ubi";
-				reg = <0x0580000 0x4000000>;
+				reg = <0x0580000 0x7000000>;
 				compatible = "linux,ubi";
 
 				volumes {
@@ -152,31 +152,17 @@
 				};
 			};
 
-			/* yaffs partition */
-			partition@4580000 {
-				label = "pdt_data";
-				reg = <0x4580000 0x0600000>;
-				read-only;
-			};
-
-			/* yaffs partition */
-			partition@4b80000 {
-				label = "pdt_data_1";
-				reg = <0x4b80000 0x0600000>;
-				read-only;
-			};
-
-			partition@5180000 {
-				label = "exp";
-				reg = <0x5180000 0x0100000>;
-				read-only;
-			};
-
-			partition@5280000 {
-				label = "plugin";
-				reg = <0x5280000 0x2580000>;
-				read-only;
-			};
+			/* ubi 从 64M 扩到 112M（2026-12-09 定制）：
+			 * 128M 闪存里，启动区 5.5M（BL2/env/Factory/FIP）+ 末尾 8M
+			 * NMBM 坏块备用池（bmt-max-reserved-blocks=64）不能动，
+			 * 中间 114M 里 ubi 取 112M（0x7000000），留 2M 空隙，
+			 * 与 jerry 的 112M 版一致。
+			 * 原 ubi 后面的 pdt_data / pdt_data_1 / exp / plugin
+			 * 是原厂固件的 yaffs 产品数据分区，OpenWrt 不用
+			 * （WiFi 校准与 MAC 在 Factory 分区；以太网 MAC 由
+			 * U-Boot 传），整段删掉，做法与 jerry 的 112M 版相同。
+			 * 注意：重刷后这段闪存会被 UBI 格式化，原厂产品数据
+			 * 消失，回原厂固件须用原厂完整镜像重刷。 */
 		};
 	};
 };
