@@ -94,6 +94,11 @@ done
 # 两个 tag（照抄上游 1.14.0 Makefile 的做法）；feed 的 1.12.25 Makefile
 # 里没有这两项，只改版本号会编不过。feed 的 sing-box 没有 patches 目录，
 # 不用验补丁。
+# 位置要求（2026-12-10 实测教训）：GO_PKG_LDFLAGS 必须写在文件末尾
+# $(eval ...) 行之前。上一版追加到文件末尾（eval 行之后），构建命令里
+# -checklinkname=0 根本没出现，sing-box 链接报
+# "invalid reference to encoding/json/v2.lookupArshalerCache" 而失败。
+# 上游 1.14.0 把它放在 GO_PKG_LDFLAGS_X 旁边（第 23 行），照做。
 SB_MAKEFILE="feeds/packages/net/sing-box/Makefile"
 if [ ! -f "$SB_MAKEFILE" ]; then
   echo "::error::feed 里找不到 sing-box（$SB_MAKEFILE 不存在）"
@@ -107,9 +112,12 @@ grep -qxF "PKG_VERSION:=1.14.8" "$SB_MAKEFILE" || { echo "::error::sing-box 版�
 grep -qxF "PKG_HASH:=253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
 grep -qxF "  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（linkname tag 缺失）"; exit 1; }
 if ! grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE"; then
-  printf '%s\n' "GO_PKG_LDFLAGS:=-checklinkname=0" >> "$SB_MAKEFILE"
+  sed -i '/^GO_PKG_LDFLAGS_X:=/a GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE"
 fi
 grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_LDFLAGS 没加上"; exit 1; }
+LD_LINE="$(grep -n '^GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
+EVAL_LINE="$(grep -n '^\$(eval' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
+[ -n "$LD_LINE" ] && [ -n "$EVAL_LINE" ] && [ "$LD_LINE" -lt "$EVAL_LINE" ] || { echo "::error::sing-box GO_PKG_LDFLAGS 位置不对（须在 \$(eval 之前）：ld 行 $LD_LINE，eval 行 $EVAL_LINE"; exit 1; }
 echo "✅ sing-box 已升到 1.14.8（feed 版原地改版）"
 
 # --- EasyTier：easytier-noweb（预编译二进制）+ luci-app-easytier ---
