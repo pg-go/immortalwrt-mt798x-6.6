@@ -104,12 +104,29 @@ if [ ! -f "$SB_MAKEFILE" ]; then
   echo "::error::feed 里找不到 sing-box（$SB_MAKEFILE 不存在）"
   exit 1
 fi
-sed -i -e 's/^PKG_VERSION:=.*/PKG_VERSION:=1.14.8/' \
-       -e 's/^PKG_HASH:=.*/PKG_HASH:=253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2/' \
+# 自动跟最新正式版（2026-12-24 用户定）：查 API 最新 tag + 算 tarball 哈希，
+# 失败回退已验证的 1.14.8。
+SB_VERSION="1.14.8"
+SB_HASH="253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2"
+_sb_tag="$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/SagerNet/sing-box/releases/latest 2>/dev/null | sed -n 's/.*"tag_name": *"v\([0-9][0-9.]*\)".*/\1/p' | head -n 1)"
+if [ -n "$_sb_tag" ]; then
+  _sb_tmp="$(mktemp)"
+  if curl -fsSL "https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v${_sb_tag}" -o "$_sb_tmp" 2>/dev/null; then
+    _sb_hash="$(sha256sum "$_sb_tmp" | cut -d' ' -f1)"
+    if [ "${#_sb_hash}" = "64" ]; then
+      SB_VERSION="$_sb_tag"
+      SB_HASH="$_sb_hash"
+      echo "sing-box 最新正式版 v${SB_VERSION}，sha256 ${SB_HASH}"
+    fi
+  fi
+  rm -f "$_sb_tmp"
+fi
+sed -i -e "s/^PKG_VERSION:=.*/PKG_VERSION:=${SB_VERSION}/" \
+       -e "s/^PKG_HASH:=.*/PKG_HASH:=${SB_HASH}/" \
        -e 's/^  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard$/  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0/' \
        "$SB_MAKEFILE"
-grep -qxF "PKG_VERSION:=1.14.8" "$SB_MAKEFILE" || { echo "::error::sing-box 版本号没改上"; exit 1; }
-grep -qxF "PKG_HASH:=253d963ad2a3faca734a0fdb83eaa4fcb56b904617f2da40a52a1b05123a03b2" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
+grep -qxF "PKG_VERSION:=${SB_VERSION}" "$SB_MAKEFILE" || { echo "::error::sing-box 版本号没改上"; exit 1; }
+grep -qxF "PKG_HASH:=${SB_HASH}" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
 grep -qxF "  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（linkname tag 缺失）"; exit 1; }
 if ! grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE"; then
   sed -i '/^GO_PKG_LDFLAGS_X:=/a GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE"
@@ -118,7 +135,7 @@ grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE" || { echo "::error::
 LD_LINE="$(grep -n '^GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
 EVAL_LINE="$(grep -n '^\$(eval' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
 [ -n "$LD_LINE" ] && [ -n "$EVAL_LINE" ] && [ "$LD_LINE" -lt "$EVAL_LINE" ] || { echo "::error::sing-box GO_PKG_LDFLAGS 位置不对（须在 \$(eval 之前）：ld 行 $LD_LINE，eval 行 $EVAL_LINE"; exit 1; }
-echo "✅ sing-box 已升到 1.14.8（feed 版原地改版）"
+echo "✅ sing-box 已升到 ${SB_VERSION}（feed 版原地改版）"
 
 # --- EasyTier：easytier-noweb（预编译二进制）+ luci-app-easytier ---
 # 源：EasyTier/luci-app-easytier（monorepo，拷出子目录；整仓丢进 package/custom
