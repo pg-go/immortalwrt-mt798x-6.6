@@ -219,13 +219,13 @@ echo "✅ 已拷贝: luci-app-netpath"
 rm -rf "$NP_TMP"
 
 # --- devicemanager + luci-app-devicemanager（设备管理）---
-# 源：pg-go/luci-app-clientstatus（用户自有 fork）。仓库根目录下两个子目录
+# 源：pg-go/luci-app-devicemanager（用户自有 fork）。仓库根目录下两个子目录
 # devicemanager（C 守护进程）与 luci-app-devicemanager（Lua 界面，带 zh-cn 包），
 # 拷出子目录。默认启用（包内 conf enabled=1）。915 是 24.10，编出 ipk，
 # 包本身与 25.12 的 apk 共用同一份源码，不需要改。
 DM_TMP="$(mktemp -d)/devicemanager"
-if ! clone https://github.com/pg-go/luci-app-clientstatus "$DM_TMP" main; then
-  echo "::error::pg-go/luci-app-clientstatus 拉取失败，devicemanager / luci-app-devicemanager 会被 defconfig 剔除"
+if ! clone https://github.com/pg-go/luci-app-devicemanager "$DM_TMP" main; then
+  echo "::error::pg-go/luci-app-devicemanager 拉取失败，devicemanager / luci-app-devicemanager 会被 defconfig 剔除"
   exit 1
 fi
 for p in devicemanager luci-app-devicemanager; do
