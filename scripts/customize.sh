@@ -218,26 +218,26 @@ cp -a "$NP_TMP/luci-app-netpath" "$PKG_DIR/"
 echo "✅ 已拷贝: luci-app-netpath"
 rm -rf "$NP_TMP"
 
-# --- clientstatus + luci-app-clientstatus（已连接设备）---
+# --- devicemanager + luci-app-devicemanager（设备管理）---
 # 源：pg-go/luci-app-clientstatus（用户自有 fork）。仓库根目录下两个子目录
-# clientstatus（C 守护进程）与 luci-app-clientstatus（Lua 界面，带 zh-cn 包），
+# devicemanager（C 守护进程）与 luci-app-devicemanager（Lua 界面，带 zh-cn 包），
 # 拷出子目录。默认启用（包内 conf enabled=1）。915 是 24.10，编出 ipk，
 # 包本身与 25.12 的 apk 共用同一份源码，不需要改。
-CS_TMP="$(mktemp -d)/clientstatus"
-if ! clone https://github.com/pg-go/luci-app-clientstatus "$CS_TMP" main; then
-  echo "::error::pg-go/luci-app-clientstatus 拉取失败，clientstatus / luci-app-clientstatus 会被 defconfig 剔除"
+DM_TMP="$(mktemp -d)/devicemanager"
+if ! clone https://github.com/pg-go/luci-app-clientstatus "$DM_TMP" main; then
+  echo "::error::pg-go/luci-app-clientstatus 拉取失败，devicemanager / luci-app-devicemanager 会被 defconfig 剔除"
   exit 1
 fi
-for p in clientstatus luci-app-clientstatus; do
-  if [ ! -f "$CS_TMP/$p/Makefile" ]; then
-    echo "::error::$CS_TMP/$p/Makefile 不存在（上游改结构了？）"
+for p in devicemanager luci-app-devicemanager; do
+  if [ ! -f "$DM_TMP/$p/Makefile" ]; then
+    echo "::error::$DM_TMP/$p/Makefile 不存在（上游改结构了？）"
     exit 1
   fi
   rm -rf "$PKG_DIR/$p"
-  cp -a "$CS_TMP/$p" "$PKG_DIR/"
+  cp -a "$DM_TMP/$p" "$PKG_DIR/"
   echo "✅ 已拷贝: $p"
 done
-rm -rf "$CS_TMP"
+rm -rf "$DM_TMP"
 
 # ---------------------------------------------------------
 # 让新包进入索引
@@ -274,7 +274,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   echo "=========================================="
   # 必装插件（configs/nx30pro-nmbm.config 里是 =y 的那几个）必须进索引，
   # 否则 defconfig 会静默剔除。任一项没进索引，直接报错退出。
-  REQUIRED="easytier-noweb luci-app-easytier sing-box golang1.27 momo luci-app-momo luci-theme-aurora luci-app-aurora-config luci-app-netpath clientstatus luci-app-clientstatus"
+  REQUIRED="easytier-noweb luci-app-easytier sing-box golang1.27 momo luci-app-momo luci-theme-aurora luci-app-aurora-config luci-app-netpath devicemanager luci-app-devicemanager"
   HARD_MISS=""
   for r in $REQUIRED; do
     grep -qx "Package: $r" tmp/.packageinfo 2>/dev/null || HARD_MISS="$HARD_MISS $r"
