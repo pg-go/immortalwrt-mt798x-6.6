@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # 拉取 configs/nx30pro-nmbm.config 里 =y、但 feeds / 内核树里没有的包：
 #   EasyTier：easytier-noweb + luci-app-easytier
-#   Momo：sing-box（编译时自动跟最新正式版，见下面的 Go/sing-box 块）+ momo + luci-app-momo
+#   Momo：sing-box（915 eBPF 测试期钉 reF1nd 版，见下面的 Go/sing-box 块）+ momo + luci-app-momo
 #   Aurora：luci-theme-aurora + luci-app-aurora-config（用户常用主题）
 #   NetPath：luci-app-netpath（用户自有项目，LuCI 仪表盘）
 #   devicemanager：devicemanager + luci-app-devicemanager（已连接设备，原 clientstatus 改名）
@@ -87,57 +87,59 @@ for p in golang1.27 golang-bootstrap; do
 done
 [ -L "package/feeds/packages/golang" ] || { echo "::error::package/feeds/packages/golang 软链缺失（feeds install 没装好？）"; exit 1; }
 
-# --- sing-box：升到最新正式版（feed 只有 1.12.25）---
-# 做法：直接改 feed 里的 Makefile（feeds/packages/net/sing-box/Makefile），
-# 只改版本号+源码哈希+1.14 所需的 linkname 项，不拷包、不删软链。
-# 2026-12-07 教训（Moto-Pig-1）：拷到 package/custom/sing-box 会断掉相对引用
-#   include ../../lang/golang/golang-package.mk（feed 里指向
-#   feeds/packages/lang/golang/，custom 里变成不存在的 package/lang/golang/），
-#   致 GO_ARCH_DEPENDS 为空，生成的 Kconfig 出现空的 depends on，
-#   make defconfig 在 tmp/.config-package.in 报 syntax error，构建失败。
-# 所以 feed 包一律原地改版，别往 package/custom 里拷。
-# 回退版 1.14.12 是 SagerNet 2026-12-28 发布的正式版；哈希是事先算好的
-# codeload v1.14.12 tarball 的 sha256（本地两次下载比对一致）；go.mod 要
-# Go 1.26.0，上面 Go 已升到 1.27.4，够。
-# 另：1.14 的源码用了 //go:linkname，Go 1.23+ 默认会拦，须加
+# --- sing-box：915 eBPF 测试钉版 reF1nd v1.15.0-beta.7-reF1nd ---
+# 背景：eBPF 入站是 reF1nd/sing-box 的功能（1.15.0 起实验性，编译标签
+# with_ebpf），SagerNet 官方版没有。用户 2026-12-31 定先在 915 上测试，
+# 所以测试期不再自动跟 SagerNet 最新正式版，改钉 reF1nd 的 testing 版
+# v1.15.0-beta.7-reF1nd（2026-12-30 发布，commit
+# 846ffdc180a0484e21b827f9b6f2e340eeb931a2；go.mod 要 Go 1.26.11，
+# 上面 Go 已升到 1.27.4，够）。Moto/Pig 不受影响，仍自动跟官方正式版。
+# 回退办法：把本块换回自动跟版写法（查 SagerNet releases/latest +
+# 算 tarball 哈希、失败回退 1.14.12，PKG_SOURCE_URL 改回
+# SagerNet、GO_PKG_TAGS 去掉 with_ebpf、GO_PKG_LDFLAGS_X 改回
+# constant.Version=$(PKG_VERSION)），并把 config 里
+# kmod-sched-bpf 改回 not set（不改也无害，只是多一个模块）。
+# 做法不变：直接改 feed 里的 Makefile（feeds/packages/net/sing-box/Makefile），
+# 不拷包、不删软链（2026-12-07 教训：拷到 package/custom/sing-box 会断掉
+# 相对引用 include ../../lang/golang/golang-package.mk，致 GO_ARCH_DEPENDS
+# 为空、defconfig 报 syntax error）。feed 的 sing-box 没有 patches 目录，
+# 不用验补丁；reF1nd 源码 module 路径仍是 github.com/sagernet/sing-box，
+# GO_PKG 不用改，release/config/config.json 也还在，install 步不受影响。
+# 版本号写法：PKG_VERSION 用 apk 安全的 1.15.0_beta7（连字符在 apk
+# 版本里是 release 分隔符，1.15.0-beta.7-reF1nd 写进去会被误解析）；
+# 源码 tag 写死在 PKG_SOURCE_URL 里，sing-box version 输出靠
+# GO_PKG_LDFLAGS_X 的 constant.Version 显示完整
+# 1.15.0-beta.7-reF1nd。哈希是 codeload 该 tag tarball 的 sha256，
+# 本地两次下载比对一致后写死。
+# 另：1.15 源码同样用了 //go:linkname，Go 1.23+ 默认会拦，须保留
 # GO_PKG_LDFLAGS:=-checklinkname=0 与 badlinkname、tfogo_checklinkname0
-# 两个 tag（照抄上游 1.14.0 Makefile 的做法）；feed 的 1.12.25 Makefile
-# 里没有这两项，只改版本号会编不过。feed 的 sing-box 没有 patches 目录，
-# 不用验补丁。
+# 两个 tag；feed 的 1.12.25 Makefile 里没有这两项，只改版本号会编不过。
 # 位置要求（2026-12-10 实测教训）：GO_PKG_LDFLAGS 必须写在文件末尾
-# $(eval ...) 行之前。上一版追加到文件末尾（eval 行之后），构建命令里
-# -checklinkname=0 根本没出现，sing-box 链接报
-# "invalid reference to encoding/json/v2.lookupArshalerCache" 而失败。
-# 上游 1.14.0 把它放在 GO_PKG_LDFLAGS_X 旁边（第 23 行），照做。
+# $(eval ...) 行之前，追加到文件末尾构建命令里根本不会出现、链接失败；
+# 上游把放它在 GO_PKG_LDFLAGS_X 旁边，照做。
+# sed 幂等：原始 feed（tags 无 badlinkname）、已改过的 Makefile
+# （tags 有 badlinkname 无 with_ebpf）、本块改完的 Makefile 三种状态
+# 都能处理，重复跑不重复加 tag。
 SB_MAKEFILE="feeds/packages/net/sing-box/Makefile"
 if [ ! -f "$SB_MAKEFILE" ]; then
   echo "::error::feed 里找不到 sing-box（$SB_MAKEFILE 不存在）"
   exit 1
 fi
-# 自动跟最新正式版（2026-12-24 用户定）：查 API 最新 tag + 算 tarball 哈希，
-# 失败回退已验证的 1.14.12。
-SB_VERSION="1.14.12"
-SB_HASH="ea288734cd179247ddf340053c51f67b3cab3fec9ef0cd5cc7a4ab16d81f2c12"
-_sb_tag="$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/SagerNet/sing-box/releases/latest 2>/dev/null | sed -n 's/.*"tag_name": *"v\([0-9][0-9.]*\)".*/\1/p' | head -n 1)"
-if [ -n "$_sb_tag" ]; then
-  _sb_tmp="$(mktemp)"
-  if curl -fsSL "https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v${_sb_tag}" -o "$_sb_tmp" 2>/dev/null; then
-    _sb_hash="$(sha256sum "$_sb_tmp" | cut -d' ' -f1)"
-    if [ "${#_sb_hash}" = "64" ]; then
-      SB_VERSION="$_sb_tag"
-      SB_HASH="$_sb_hash"
-      echo "sing-box 最新正式版 v${SB_VERSION}，sha256 ${SB_HASH}"
-    fi
-  fi
-  rm -f "$_sb_tmp"
-fi
+SB_VERSION="1.15.0_beta7"
+SB_TAG="v1.15.0-beta.7-reF1nd"
+SB_HASH="fbc5a2720ec9dcb5428c1aeff0aced344ac22c374bbe5d05fc4fd704cf9fbfc2"
+SB_TAGS="with_acme,with_clash_api,with_dhcp,with_ebpf,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0"
 sed -i -e "s/^PKG_VERSION:=.*/PKG_VERSION:=${SB_VERSION}/" \
+       -e "s|^PKG_SOURCE_URL:=.*|PKG_SOURCE_URL:=https://codeload.github.com/reF1nd/sing-box/tar.gz/${SB_TAG}?|" \
        -e "s/^PKG_HASH:=.*/PKG_HASH:=${SB_HASH}/" \
-       -e 's/^  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard$/  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0/' \
+       -e "s|^GO_PKG_LDFLAGS_X:=.*|GO_PKG_LDFLAGS_X:=\$(GO_PKG)/constant.Version=1.15.0-beta.7-reF1nd|" \
+       -e "s|^  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard\(,badlinkname,tfogo_checklinkname0\)\{0,1\}$|  GO_PKG_TAGS:=${SB_TAGS}|" \
        "$SB_MAKEFILE"
 grep -qxF "PKG_VERSION:=${SB_VERSION}" "$SB_MAKEFILE" || { echo "::error::sing-box 版本号没改上"; exit 1; }
+grep -qxF "PKG_SOURCE_URL:=https://codeload.github.com/reF1nd/sing-box/tar.gz/${SB_TAG}?" "$SB_MAKEFILE" || { echo "::error::sing-box 源码 URL 没改上（应为 reF1nd ${SB_TAG}）"; exit 1; }
 grep -qxF "PKG_HASH:=${SB_HASH}" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
-grep -qxF "  GO_PKG_TAGS:=with_acme,with_clash_api,with_dhcp,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard,badlinkname,tfogo_checklinkname0" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（linkname tag 缺失）"; exit 1; }
+grep -qxF "GO_PKG_LDFLAGS_X:=\$(GO_PKG)/constant.Version=1.15.0-beta.7-reF1nd" "$SB_MAKEFILE" || { echo "::error::sing-box constant.Version 没改上"; exit 1; }
+grep -qxF "  GO_PKG_TAGS:=${SB_TAGS}" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（with_ebpf/linkname tag 缺失）"; exit 1; }
 if ! grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE"; then
   sed -i '/^GO_PKG_LDFLAGS_X:=/a GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE"
 fi
@@ -145,7 +147,7 @@ grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE" || { echo "::error::
 LD_LINE="$(grep -n '^GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
 EVAL_LINE="$(grep -n '^\$(eval' "$SB_MAKEFILE" | cut -d: -f1 | head -1)"
 [ -n "$LD_LINE" ] && [ -n "$EVAL_LINE" ] && [ "$LD_LINE" -lt "$EVAL_LINE" ] || { echo "::error::sing-box GO_PKG_LDFLAGS 位置不对（须在 \$(eval 之前）：ld 行 $LD_LINE，eval 行 $EVAL_LINE"; exit 1; }
-echo "✅ sing-box 已升到 ${SB_VERSION}（feed 版原地改版）"
+echo "✅ sing-box 已钉 reF1nd ${SB_TAG}（带 with_ebpf，feed 版原地改版）"
 
 # --- EasyTier：easytier-noweb（预编译二进制）+ luci-app-easytier ---
 # 源：EasyTier/luci-app-easytier（monorepo，拷出子目录；整仓丢进 package/custom
@@ -168,7 +170,7 @@ for p in easytier-noweb luci-app-easytier; do
 done
 rm -rf "$ET_TMP"
 
-# --- Momo：sing-box 内核（编译时自动跟最新正式版，见上面的 Go/sing-box 块）
+# --- Momo：sing-box 内核（915 eBPF 测试期钉 reF1nd 版，见上面的 Go/sing-box 块）
 # + momo 服务 + luci-app-momo 界面 ---
 # 源：nikkinikki-org/OpenWrt-momo。包在两个子目录，拷出子目录。钉 main 头
 # commit（2026-12-09，momo 2026.10.14 + luci-app-momo 1.2.2，2026-12-10
