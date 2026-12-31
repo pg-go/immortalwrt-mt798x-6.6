@@ -111,6 +111,10 @@ done
 # GO_PKG_LDFLAGS_X 的 constant.Version 显示完整
 # 1.15.0-beta.7-reF1nd。哈希是 codeload 该 tag tarball 的 sha256，
 # 本地两次下载比对一致后写死。
+# PKG_BUILD_DIR 必须显式指到 tarball 顶层目录名
+# sing-box-1.15.0-beta.7-reF1nd：默认 PKG_BUILD_DIR 按 PKG_VERSION
+# 拼成 sing-box-1.15.0_beta7，解包后源码嵌套一层，go 找不到
+# go.mod 直接失败（2026-12-31 首编实测）。
 # 另：1.15 源码同样用了 //go:linkname，Go 1.23+ 默认会拦，须保留
 # GO_PKG_LDFLAGS:=-checklinkname=0 与 badlinkname、tfogo_checklinkname0
 # 两个 tag；feed 的 1.12.25 Makefile 里没有这两项，只改版本号会编不过。
@@ -140,6 +144,13 @@ grep -qxF "PKG_SOURCE_URL:=https://codeload.github.com/reF1nd/sing-box/tar.gz/${
 grep -qxF "PKG_HASH:=${SB_HASH}" "$SB_MAKEFILE" || { echo "::error::sing-box 哈希没改上"; exit 1; }
 grep -qxF "GO_PKG_LDFLAGS_X:=\$(GO_PKG)/constant.Version=1.15.0-beta.7-reF1nd" "$SB_MAKEFILE" || { echo "::error::sing-box constant.Version 没改上"; exit 1; }
 grep -qxF "  GO_PKG_TAGS:=${SB_TAGS}" "$SB_MAKEFILE" || { echo "::error::sing-box GO_PKG_TAGS 没改上（with_ebpf/linkname tag 缺失）"; exit 1; }
+SB_BUILD_DIR='PKG_BUILD_DIR:=$(BUILD_DIR)/$(if $(BUILD_VARIANT),$(PKG_NAME)-$(BUILD_VARIANT)/)sing-box-1.15.0-beta.7-reF1nd'
+if grep -q '^PKG_BUILD_DIR:=' "$SB_MAKEFILE"; then
+  sed -i "s|^PKG_BUILD_DIR:=.*|${SB_BUILD_DIR}|" "$SB_MAKEFILE"
+else
+  sed -i "/^PKG_HASH:=/a ${SB_BUILD_DIR}" "$SB_MAKEFILE"
+fi
+grep -qxF "$SB_BUILD_DIR" "$SB_MAKEFILE" || { echo "::error::sing-box PKG_BUILD_DIR 没改上（tarball 顶层目录对不上）"; exit 1; }
 if ! grep -qxF "GO_PKG_LDFLAGS:=-checklinkname=0" "$SB_MAKEFILE"; then
   sed -i '/^GO_PKG_LDFLAGS_X:=/a GO_PKG_LDFLAGS:=-checklinkname=0' "$SB_MAKEFILE"
 fi
