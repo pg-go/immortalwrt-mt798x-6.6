@@ -52,6 +52,12 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Prepare custom packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/customize.sh
+
       - name: Load verified NX30 Pro config
         run: |
           sed "s/h3c_magic-nx30-pro-nmbm/$NX30_DEVICE/g" configs/nx30pro-nmbm.config > .config
@@ -70,6 +76,23 @@ jobs:
           grep -qx 'CONFIG_PACKAGE_kmod-bonding=y' .config
           grep -qx 'CONFIG_PACKAGE_kmod-netlink-diag=y' .config
           grep -qx 'CONFIG_PACKAGE_kmod-ipt-fullconenat=y' .config
+          grep -qx 'CONFIG_PACKAGE_sing-box=y' .config
+          grep -qx 'CONFIG_PACKAGE_momo=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-momo=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-momo-zh-cn=y' .config
+          grep -qx 'CONFIG_PACKAGE_easytier-noweb=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-easytier=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-easytier-zh-cn=y' .config
+          grep -qx 'CONFIG_PACKAGE_devicemanager=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-devicemanager=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-devicemanager-zh-cn=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-netpath=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-netpath-zh-cn=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-theme-aurora=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-aurora-config=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-aurora-config-zh-cn=y' .config
+          grep -qx '# CONFIG_PACKAGE_luci-theme-argon is not set' .config
+          grep -qx '# CONFIG_PACKAGE_luci-app-passwall is not set' .config
 
       - name: Show selected config
         run: |
