@@ -52,6 +52,6 @@
 };
 
 &ubi {
-	/delete-node/ volumes;
 	reg = <0x580000 0x7000000>;
+	/delete-node/ volumes;
 };
