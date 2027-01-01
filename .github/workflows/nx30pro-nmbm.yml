@@ -2,17 +2,8 @@ name: Build NX30 Pro NMBM
 
 on:
   workflow_dispatch:
-    inputs:
-      layout:
-        description: NMBM UBI layout (match the active U-Boot layout)
-        required: true
-        default: '64m'
-        type: choice
-        options:
-          - '64m'
-          - '112m'
 
-run-name: Build NX30 Pro NMBM (${{ inputs.layout }})
+run-name: Build NX30 Pro NMBM
 
 permissions:
   contents: read
@@ -24,7 +15,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     env:
-      NX30_DEVICE: ${{ inputs.layout == '112m' && 'h3c_magic-nx30-pro-nmbm-112m' || 'h3c_magic-nx30-pro-nmbm' }}
+      NX30_DEVICE: h3c_magic-nx30-pro-nmbm
 
     steps:
       - name: Checkout source
@@ -127,7 +118,7 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
-          name: nx30pro-${{ inputs.layout }}-output
+          name: nx30pro-output
           path: bin/targets/mediatek/filogic/
           if-no-files-found: error
 
@@ -135,7 +126,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nx30pro-${{ inputs.layout }}-build-diagnostics
+          name: nx30pro-build-diagnostics
           path: |
             .config
             build.log
