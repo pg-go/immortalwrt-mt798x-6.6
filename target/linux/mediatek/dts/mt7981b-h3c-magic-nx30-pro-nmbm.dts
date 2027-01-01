@@ -38,6 +38,20 @@
 	};
 };
 
+/* 112M 布局（2026-12-09 定制做法）：ubi 从 64M 扩到 112M，
+ * 删掉原厂 pdt_data / pdt_data_1 / exp / plugin 分区，
+ * 与 hanwckf U-Boot 选 128m 时的 mtd layout 一致。
+ * 机型名保持 h3c,magic-nx30-pro-nmbm 不变。 */
+&spi_nand {
+	partitions {
+		/delete-node/ partition@4580000;
+		/delete-node/ partition@4b80000;
+		/delete-node/ partition@5180000;
+		/delete-node/ partition@5280000;
+	};
+};
+
 &ubi {
 	/delete-node/ volumes;
+	reg = <0x580000 0x7000000>;
 };

@@ -1213,7 +1213,7 @@ define Device/h3c_magic-nx30-pro-nmbm
   $(call Device/h3c_magic-nx30-pro-nmbm-common)
   DEVICE_VARIANT := (NMBM layout)
   DEVICE_DTS := mt7981b-h3c-magic-nx30-pro-nmbm
-  IMAGE_SIZE := 65536k
+  IMAGE_SIZE := 110592k
 endef
 TARGET_DEVICES += h3c_magic-nx30-pro-nmbm
 

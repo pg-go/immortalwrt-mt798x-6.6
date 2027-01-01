@@ -220,11 +220,8 @@ mediatek_setup_macs()
 		wan_mac=$(macaddr_add $(cat /sys/class/net/eth0/address) 1)
 		;;
 	h3c,magic-nx30-pro|\
-	h3c,magic-nx30-pro-nmbm|\
-	h3c,magic-nx30-pro-nmbm-112m)
+	h3c,magic-nx30-pro-nmbm)
 		wan_mac=$(mtd_get_mac_ascii pdt_data_1 ethaddr)
-		# 112M 布局删掉了 pdt_data_1 分区，取不到时用 eth0 MAC 兜底
-		[ -z "$wan_mac" ] && wan_mac=$(cat /sys/class/net/eth0/address)
 		lan_mac=$(macaddr_add "$wan_mac" 1)
 		label_mac=$wan_mac
 		;;

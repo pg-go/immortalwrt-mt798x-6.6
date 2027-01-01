@@ -100,12 +100,8 @@ case "$board" in
 		[ "$PHYNBR" = "1" ] && macaddr_add $addr 1 > /sys${DEVPATH}/macaddress
 		;;
 	h3c,magic-nx30-pro|\
-	h3c,magic-nx30-pro-nmbm|\
-	h3c,magic-nx30-pro-nmbm-112m)
+	h3c,magic-nx30-pro-nmbm)
 		addr=$(mtd_get_mac_ascii pdt_data_1 ethaddr)
-		# 112M 布局删掉了 pdt_data_1 分区，取不到时用 eth0 MAC 兜底，
-		# 保证双频 BSSID 错开（同 MAC 会导致 5G 无法关联）
-		[ -z "$addr" ] && addr=$(cat /sys/class/net/eth0/address)
 		[ "$PHYNBR" = "0" ] && macaddr_add $addr 2 > /sys${DEVPATH}/macaddress
 		[ "$PHYNBR" = "1" ] && macaddr_add $addr 3 > /sys${DEVPATH}/macaddress
 		;;
