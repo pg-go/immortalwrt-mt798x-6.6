@@ -26,27 +26,6 @@ echo "=== [NX30Pro] Preparing custom packages (EasyTier / Momo / Aurora / NetPat
 PKG_DIR="package/custom"
 mkdir -p "$PKG_DIR"
 
-# --- mtwifi：撤掉上游 2026-12-18 安全补丁批（025-042）---
-# 背景：padavanonly 711843c0f6 "mtwifi: fix security vulnerabilities" 的
-# 18 个补丁导致 5G 无法关联（2026-12-31 实机：iPhone 与其他设备、无加密、
-# HE80、关 Momo、关加速均无法加入 915_5G，2.4G 正常；新旧固件 WiFi 包集
-# 逐项一致，唯一变量即此批补丁）。撤掉后回到 2026-12-11 实刷验证过的驱动
-# 行为。代价：OWE/WPS/SAE 等冷门安全修复一并没了，家用 WPA2 AP 可接受。
-# 上游修好关联问题后，再评估是否恢复（恢复时删掉本块即可）。
-MTWIFI_PATCH_DIR="package/mtk/drivers/mt_wifi/patches"
-MTWIFI_SEC_PATCHES=$(find "$MTWIFI_PATCH_DIR" -maxdepth 1 -name '0*-security-*.patch' | sort)
-MTWIFI_SEC_COUNT=$(printf '%s\n' "$MTWIFI_SEC_PATCHES" | grep -c . || true)
-if [ "$MTWIFI_SEC_COUNT" -ne 18 ]; then
-  echo "::error::mtwifi 安全补丁数量不对（期望 18，实际 $MTWIFI_SEC_COUNT），上游可能已变更，先人工核对再决定是否继续撤"
-  exit 1
-fi
-printf '%s\n' "$MTWIFI_SEC_PATCHES" | while read -r p; do rm -f "$p"; done
-if find "$MTWIFI_PATCH_DIR" -maxdepth 1 -name '0*-security-*.patch' | grep -q .; then
-  echo "::error::mtwifi 安全补丁没删干净"
-  exit 1
-fi
-echo "✅ 已撤掉 mtwifi 安全补丁 18 个（025-042），5G 关联回归 2026-12-11 验证版驱动"
-
 clone() {  # clone <url> <dir> [branch|tag|commit-sha]
   local url="$1" dir="$2" ref="$3"
   [ -d "$dir" ] && { echo "已存在，跳过: $dir"; return 0; }
